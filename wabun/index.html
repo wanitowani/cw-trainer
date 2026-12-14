@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>和文 CW トレーナー</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/wabun-codes.js"></script>
+  <script defer src="js/settings.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/trainer.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <main>
+    <nav class="public-back" aria-label="サイト内移動"><a href="../">← CW Trainer トップへ</a></nav>
+    <header><h1>和文 CW トレーナー</h1><p>第三級総合無線通信士の和文モールス受信練習</p></header>
+    <section class="practice" aria-label="訓練画面">
+      <div class="practice-meta"><span id="state">待機中</span><span id="progress">0 / 50</span></div>
+      <div id="answer" class="answer" aria-live="polite">開始してください</div>
+      <div id="code" class="code" aria-live="polite"></div>
+      <div class="controls">
+        <button id="start" type="button" class="primary">開始</button>
+        <button id="pause" type="button" disabled>一時停止</button>
+        <button id="resume" type="button" disabled>再開</button>
+        <button id="stop" type="button" disabled>停止</button>
+      </div>
+      <p id="message" class="message" role="status"></p>
+    </section>
+    <section id="result-panel" class="result-panel" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading">出題原稿</h2>
+      <p id="result-outcome" class="result-outcome"></p>
+      <dl class="result-meta">
+        <div><dt>出題文字数</dt><dd id="result-count"></dd></div>
+        <div><dt>符号速度</dt><dd id="result-wpm"></dd></div>
+        <div><dt>想起時間</dt><dd id="result-recall"></dd></div>
+        <div><dt>正解表示時間</dt><dd id="result-reveal"></dd></div>
+        <div><dt>休止時間</dt><dd id="result-rest"></dd></div>
+        <div><dt>出題方式</dt><dd id="result-order"></dd></div>
+      </dl>
+      <label for="group-size">原稿の表示形式
+        <select id="group-size">
+          <option value="0">区切りなし</option>
+          <option value="5" selected>5文字区切り</option>
+          <option value="10">10文字区切り</option>
+        </select>
+      </label>
+      <pre id="manuscript" class="manuscript"></pre>
+      <div class="controls">
+        <button id="copy-manuscript" type="button">原稿をコピー</button>
+        <button id="download-manuscript" type="button">TXTを保存</button>
+        <button id="retry-manuscript" type="button">同じ原稿で再訓練</button>
+        <button id="new-manuscript" type="button">新しい原稿で訓練</button>
+      </div>
+      <p id="result-message" class="message" role="status"></p>
+      <label id="manual-copy-label" hidden>手動コピー用の原稿
+        <textarea id="manual-copy" readonly></textarea>
+      </label>
+    </section>
+    <section class="settings" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">設定</h2>
+      <form id="settings-form">
+        <div class="grid">
+          <label>訓練モード<select name="mode"><option value="reflex">反射訓練</option><option value="learn">音感習得</option></select></label>
+          <label>出題方式<select name="order"><option value="random">完全ランダム</option><option value="sequential">順番出題</option><option value="shuffle">均等シャッフル</option></select></label>
+          <label>符号速度（WPM）<input name="wpm" type="number" min="5" max="40" step="1"></label>
+          <label>周波数（Hz）<input name="frequency" type="number" min="300" max="1200" step="1"></label>
+          <label>音量（%）<input name="volume" type="number" min="0" max="100" step="1"></label>
+          <label>想起時間（秒）<input name="recall" type="number" min="0" max="5" step="0.1"></label>
+          <label>正解表示時間（秒）<input name="reveal" type="number" min="0.2" max="5" step="0.1"></label>
+          <label>休止時間（秒）<input name="rest" type="number" min="0" max="3" step="0.1"></label>
+          <label>出題数<input name="count" type="number" min="1" max="1000" step="1"></label>
+          <label class="checkbox"><input name="showCode" type="checkbox">符号表記を表示</label>
+        </div>
+        <h3>出題文字</h3>
+        <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
+        <div id="presets" class="presets"></div>
+        <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：アイウ123"></label>
+        <div class="selection"><strong>出題対象（<span id="selected-count">0</span>字）</strong><p id="selected-characters"></p><p id="unsupported" class="error"></p></div>
+        <div class="save-controls">
+          <button id="save" type="button">ブラウザに保存</button>
+          <button id="restore" type="button">保存設定を復元</button>
+          <button id="export" type="button">設定を JSON で保存</button>
+          <label class="import-button">JSON を読み込む<input id="import" type="file" accept=".json,application/json"></label>
+        </div>
+      </form>
+    </section>
+    <footer><p>音が出ない場合は、開始ボタンを押し直し、ブラウザと端末の音量をご確認ください。</p></footer>
+  </main>
+</body>
+</html>
