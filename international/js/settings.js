@@ -2,7 +2,7 @@
   'use strict';
   const appId = 'international-cw-trainer';
   const storageKey = 'international-cw-trainer-v1';
-  const defaults = Object.freeze({appId, version:1, mode:'reflex', order:'random', wpm:28, frequency:700,
+  const defaults = Object.freeze({appId, version:1, mode:'reflex', order:'random', wpm:28, frequency:650,
     volume:50, recall:1.5, reveal:1, rest:0.5, count:50, showCode:false,
     presets:['A～J'], custom:''});
   const limits = {wpm:[5,40,1], frequency:[300,1200,1], volume:[0,100,1],

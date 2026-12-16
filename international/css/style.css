@@ -34,6 +34,15 @@ label { display: flex; flex-direction: column; gap: 5px; font-weight: bold; }
 input[type="number"], input[type="text"], select { font: inherit; width: 100%; padding: 8px; border: 1px solid #8da1ab; border-radius: 4px; background: white; }
 label.checkbox, .preset { flex-direction: row; align-items: center; font-weight: normal; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 8px; }
+.symbol-selection { margin-top: 18px; border: 1px solid #8da1ab; border-radius: 5px; padding: 12px 16px; }
+.symbol-selection legend { font-weight: bold; }
+.symbol-selection .hint { margin-top: 0; }
+.symbol-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.symbol-group { margin-top: 16px; }
+.symbol-group > label { font-weight: bold; }
+.symbol-items { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 0 24px; }
+.symbol-items label { min-width: 52px; }
+#selected-symbols { overflow-wrap: anywhere; }
 .custom { margin-top: 20px; }
 .selection { background: #eef4f6; padding: 12px 16px; margin: 20px 0; border-radius: 5px; }
 .selection p { margin: 8px 0 0; overflow-wrap: anywhere; }

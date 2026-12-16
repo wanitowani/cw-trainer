@@ -26,7 +26,7 @@ SOFTWARE.
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>欧文 CW トレーナー</title>
+  <title>和文 CW トレーナー</title>
   <style>
 :root { color-scheme: light; font-family: "Yu Gothic", "Meiryo", sans-serif; color: #1b2831; background: #f5f7f8; }
 * { box-sizing: border-box; }
@@ -80,7 +80,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
 </head>
 <body>
   <main>
-    <header><h1>欧文 CW トレーナー</h1><p>第三級総合無線通信士に向けた欧文モールス受信練習</p></header>
+    <header><h1>和文 CW トレーナー</h1><p>第三級総合無線通信士の和文モールス受信練習</p></header>
     <section class="practice" aria-label="訓練画面">
       <div class="practice-meta"><span id="state">待機中</span><span id="progress">0 / 50</span></div>
       <div id="answer" class="answer" aria-live="polite">開始してください</div>
@@ -130,7 +130,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
           <label>訓練モード<select name="mode"><option value="reflex">反射訓練</option><option value="learn">音感習得</option></select></label>
           <label>出題方式<select name="order"><option value="random">完全ランダム</option><option value="sequential">順番出題</option><option value="shuffle">均等シャッフル</option></select></label>
           <label>符号速度（WPM）<input name="wpm" type="number" min="5" max="40" step="1"></label>
-          <label>周波数（Hz）<input name="frequency" type="number" min="300" max="1200" step="1"></label>
+          <label>周波数（Hz）<input name="frequency" type="number" min="300" max="1200" step="1" value="650"></label>
           <label>音量（%）<input name="volume" type="number" min="0" max="100" step="1"></label>
           <label>想起時間（秒）<input name="recall" type="number" min="0" max="5" step="0.1"></label>
           <label>正解表示時間（秒）<input name="reveal" type="number" min="0.2" max="5" step="0.1"></label>
@@ -141,8 +141,8 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
         <h3>出題文字</h3>
         <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
         <div id="presets" class="presets"></div>
-        <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：ABC123"></label>
-        <div class="selection"><strong>出題対象（<span id="selected-count">0</span>字）</strong><p id="selected-characters"></p><p id="unsupported" class="error"></p><p id="ambiguity" class="hint"></p></div>
+        <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：アイウ123"></label>
+        <div class="selection"><strong>出題対象（<span id="selected-count">0</span>字）</strong><p id="selected-characters"></p><p id="unsupported" class="error"></p></div>
         <div class="save-controls">
           <button id="save" type="button">ブラウザに保存</button>
           <button id="restore" type="button">保存設定を復元</button>
@@ -157,40 +157,50 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
 (function (root) {
   'use strict';
   const source = 'https://laws.e-gov.go.jp/law/325M50080000017';
-  // 無線局運用規則・別表第一号「2 欧文」。英数字36種、記号14種。
   const rows = [
-    ['A','.-'],['B','-...'],['C','-.-.'],['D','-..'],['E','.'],
-    ['F','..-.'],['G','--.'],['H','....'],['I','..'],['J','.---'],
-    ['K','-.-'],['L','.-..'],['M','--'],['N','-.'],['O','---'],
-    ['P','.--.'],['Q','--.-'],['R','.-.'],['S','...'],['T','-'],
-    ['U','..-'],['V','...-'],['W','.--'],['X','-..-'],['Y','-.--'],['Z','--..'],
+    ['イ','.-'],['ロ','.-.-'],['ハ','-...'],['ニ','-.-.'],['ホ','-..'],
+    ['ヘ','.'],['ト','..-..'],['チ','..-.'],['リ','--.'],['ヌ','....'],
+    ['ル','-.--.'],['ヲ','.---'],['ワ','-.-'],['カ','.-..'],['ヨ','--'],
+    ['タ','-.'],['レ','---'],['ソ','---.'],['ツ','.--.'],['ネ','--.-'],
+    ['ナ','.-.'],['ラ','...'],['ム','-'],['ウ','..-'],['ヰ','.-..-'],
+    ['ノ','..--'],['オ','.-...'],['ク','...-'],['ヤ','.--'],['マ','-..-'],
+    ['ケ','-.--'],['フ','--..'],['コ','----'],['エ','-.---'],['テ','.-.--'],
+    ['ア','--.--'],['サ','-.-.-'],['キ','-.-..'],['ユ','-..--'],['メ','-...-'],
+    ['ミ','..-.-'],['シ','--.-.'],['ヱ','.--..'],['ヒ','--..-'],['モ','-..-.'],
+    ['セ','.---.'],['ス','---.-'],['ン','.-.-.'],
+    ['゛','..'],['゜','..--.'],
     ['1','.----'],['2','..---'],['3','...--'],['4','....-'],['5','.....'],
     ['6','-....'],['7','--...'],['8','---..'],['9','----.'],['0','-----'],
-    ['.','.-.-.-'],[',','--..--'],[':','---...'],['?','..--..'],["'",'.----.'],
-    ['-','-....-'],['(','-.--.'],[')','-.--.-'],['/','-..-.'],['=','-...-'],
-    ['+','.-.-.'],['"','.-..-.'],['×','-..-'],['@','.--.-.']
+    ['ー','.--.-'],['、','.-.-.-'],['」','.-.-..'],['（','-.--.-'],['）','.-..-.']
   ];
   const codes = Object.freeze(Object.fromEntries(rows.map(([character, pattern]) =>
     [character, Object.freeze({ character, pattern, source })])));
   const presets = Object.freeze({
-    'ABCDE':'ABCDE', 'FGHIJ':'FGHIJ', 'KLMNO':'KLMNO', 'PQRST':'PQRST',
-    'UVWXYZ':'UVWXYZ', 'A～J':'ABCDEFGHIJ', 'A～O':'ABCDEFGHIJKLMNO',
-    'A～T':'ABCDEFGHIJKLMNOPQRST', 'A～Z':'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-    '数字0～9':'0123456789', '欧文記号':'.,:?\'-()/=+"×@',
-    'B・D':'BD', 'U・V':'UV', 'E・I・S・H':'EISH', 'T・M・O':'TMO',
-    'A・R・L':'ARL'
+    'イロハニホ':'イロハニホ', 'ヘトチリヌ':'ヘトチリヌ',
+    'ルヲワカヨ':'ルヲワカヨ', 'タレソツネ':'タレソツネ',
+    'ナラムウヰ':'ナラムウヰ', 'ノオクヤマ':'ノオクヤマ',
+    'ケフコエテ':'ケフコエテ', 'アサキユメ':'アサキユメ',
+    'ミシヱヒモ':'ミシヱヒモ', 'セスン':'セスン', 'マモ':'マモ',
+    '現代仮名46文字':'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン',
+    '旧仮名を含む和文仮名48文字':'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヰヱヲン',
+    '濁点・半濁点・長音':'゛゜ー', '数字':'1234567890',
+    '対応する記号':'ー、」（）'
   });
   function normalizeCharacter(character) {
     if (/^[０-９]$/.test(character)) return String(character.charCodeAt(0) - 0xff10);
-    if (/^[ａ-ｚ]$/.test(character)) return String.fromCharCode(character.charCodeAt(0) - 0xfee0).toUpperCase();
-    if (/^[Ａ-Ｚ]$/.test(character)) return String.fromCharCode(character.charCodeAt(0) - 0xfee0);
-    if (/^[a-z]$/.test(character)) return character.toUpperCase();
-    const aliases = {'．':'.','，':',','：':':','？':'?','’':"'",'‘':"'",'－':'-',
-      '（':'(','）':')','／':'/','＝':'=','＋':'+','“':'"','”':'"','＠':'@'};
-    return aliases[character] || character;
+    if (character === 'ﾞ' || character === '゙') return '゛';
+    if (character === 'ﾟ' || character === '゚') return '゜';
+    if (character === '－' || character === '-') return 'ー';
+    if (character === '(') return '（';
+    if (character === ')') return '）';
+    if (character === '，') return '、';
+    if (/^[ぁ-ゖ]$/.test(character)) return String.fromCharCode(character.charCodeAt(0) + 0x60);
+    return character;
   }
   function selectCharacters(presetNames, customText) {
-    const chosen = [], unsupported = [], seen = new Set();
+    const chosen = [];
+    const unsupported = [];
+    const seen = new Set();
     const text = presetNames.map(name => presets[name] || '').join('') + (customText || '');
     for (const raw of Array.from(text)) {
       if (/\s/.test(raw)) continue;
@@ -199,30 +209,28 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
         if (!seen.has(character)) { seen.add(character); chosen.push(character); }
       } else if (!unsupported.includes(raw)) unsupported.push(raw);
     }
-    return {chosen, unsupported};
+    return { chosen, unsupported };
   }
-  root.InternationalCW = root.InternationalCW || {};
-  root.InternationalCW.codes = codes;
-  root.InternationalCW.presets = presets;
-  root.InternationalCW.selectCharacters = selectCharacters;
+  root.Wabun = root.Wabun || {};
+  root.Wabun.codes = codes;
+  root.Wabun.presets = presets;
+  root.Wabun.selectCharacters = selectCharacters;
 })(window);
 
 </script>
 <script>
 (function (root) {
   'use strict';
-  const appId = 'international-cw-trainer';
-  const storageKey = 'international-cw-trainer-v1';
-  const defaults = Object.freeze({appId, version:1, mode:'reflex', order:'random', wpm:28, frequency:700,
+  const defaults = Object.freeze({version:1, mode:'reflex', order:'random', wpm:28, frequency:650,
     volume:50, recall:1.5, reveal:1, rest:0.5, count:50, showCode:false,
-    presets:['A～J'], custom:''});
+    presets:['イロハニホ'], custom:''});
   const limits = {wpm:[5,40,1], frequency:[300,1200,1], volume:[0,100,1],
     recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1]};
   const maxJsonBytes = 64 * 1024;
   const maxCustomCharacters = 1024;
   const allowedKeys = Object.keys(defaults);
   const allowedSet = new Set(allowedKeys);
-  const maxPresets = Object.keys(root.InternationalCW.presets).length;
+  const maxPresets = Object.keys(root.Wabun.presets).length;
   function checkCustomLength(value) {
     if (typeof value !== 'string' || value.length > maxCustomCharacters * 2 ||
         Array.from(value).length > maxCustomCharacters)
@@ -231,8 +239,6 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw new Error('設定データが不正です。');
-    if (value.appId !== appId)
-      throw new Error('このJSONは欧文CWトレーナー用ではありません。和文版の設定は読み込めません。');
     for (const key of Reflect.ownKeys(value))
       if (typeof key !== 'string' || !allowedSet.has(key))
         throw new Error(`許可されていない設定項目: ${String(key)}`);
@@ -252,11 +258,11 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     if (typeof data.showCode !== 'boolean' || !Array.isArray(data.presets) ||
         data.presets.length > maxPresets ||
-        data.presets.some(p => typeof p !== 'string' || !Object.hasOwn(root.InternationalCW.presets,p)) ||
+        data.presets.some(p => typeof p !== 'string' || !Object.hasOwn(root.Wabun.presets,p)) ||
         new Set(data.presets).size !== data.presets.length || typeof data.custom !== 'string')
       throw new Error('出題文字または表示設定が不正です。');
     checkCustomLength(data.custom);
-    const selection = root.InternationalCW.selectCharacters(data.presets,data.custom);
+    const selection = root.Wabun.selectCharacters(data.presets,data.custom);
     if (selection.unsupported.length) throw new Error(`未対応文字: ${selection.unsupported.join(' ')}`);
     if (!selection.chosen.length) throw new Error('出題文字を1字以上選んでください。');
     data.presets = [...data.presets];
@@ -272,17 +278,17 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   }
   function load() {
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = localStorage.getItem('wabun-cw-trainer-v1');
       return raw ? parse(raw) : {...defaults, presets:[...defaults.presets]};
     } catch (_) { return {...defaults, presets:[...defaults.presets]}; }
   }
   function save(data) {
     const checked = validate(data);
-    try { localStorage.setItem(storageKey,JSON.stringify(checked)); }
+    try { localStorage.setItem('wabun-cw-trainer-v1',JSON.stringify(checked)); }
     catch (_) { throw new Error('ブラウザに保存できません。JSONで保存してください。'); }
   }
-  root.InternationalCW.settings = {appId, storageKey, defaults, limits,
-    maxJsonBytes, maxCustomCharacters, checkCustomLength, validate, parse, load, save};
+  root.Wabun.settings = {defaults, limits, maxJsonBytes, maxCustomCharacters,
+    checkCustomLength, validate, parse, load, save};
 })(window);
 
 </script>
@@ -349,7 +355,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       active.resolve({cancelled:true});
     }
   }
-  root.InternationalCW.audio = {unitSeconds, events, MorseAudio};
+  root.Wabun.audio = {unitSeconds, events, MorseAudio};
 })(window);
 
 </script>
@@ -399,7 +405,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     async start(config, characters, fixedScript = null) {
       if (!['idle','finished'].includes(this.state)) return;
-      if (fixedScript && (!fixedScript.length || fixedScript.some(char => !root.InternationalCW.codes[char])))
+      if (fixedScript && (!fixedScript.length || fixedScript.some(char => !root.Wabun.codes[char])))
         throw new Error('再訓練できる出題原稿がありません。');
       this.cancel();
       this.config = {...config, count:fixedScript ? fixedScript.length : config.count,
@@ -424,7 +430,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
         this.state = 'playing'; this.snapshot();
         if (this.config.mode === 'learn' && !(await this.wait(0.3,generation))) return;
         let result;
-        try { result = await this.audio.play(root.InternationalCW.codes[this.current].pattern,
+        try { result = await this.audio.play(root.Wabun.codes[this.current].pattern,
           this.config.wpm,this.config.frequency,this.config.volume); }
         catch (_) { this.stop(); this.update({error:'音声の再生に失敗しました。'}); return; }
         if (result.cancelled || this.generation !== generation) return;
@@ -470,22 +476,22 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       this.showAnswer = false; this.shuffleBag = []; this.snapshot();
     }
   }
-  root.InternationalCW.manuscriptText = chars => chars.join('');
-  root.InternationalCW.formatManuscript = (chars, groupSize) => {
+  root.Wabun.manuscriptText = chars => chars.join('');
+  root.Wabun.formatManuscript = (chars, groupSize) => {
     const text = [...chars];
     if (!groupSize) return text.join('');
     const groups = [];
     for (let i = 0; i < text.length; i += groupSize) groups.push(text.slice(i,i + groupSize).join(''));
     return groups.join(' ');
   };
-  root.InternationalCW.Trainer = Trainer;
+  root.Wabun.Trainer = Trainer;
 })(window);
 
 </script>
 <script>
 (function (root) {
   'use strict';
-  const W = root.InternationalCW, form = document.getElementById('settings-form');
+  const W = root.Wabun, form = document.getElementById('settings-form');
   const presetBox = document.getElementById('presets');
   const message = document.getElementById('message');
   const resultPanel = document.getElementById('result-panel');
@@ -504,7 +510,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     preview();
   }
   function read() {
-    const data = {appId:W.settings.appId,version:1};
+    const data = {version:1};
     for (const key of ['mode','order','custom']) data[key] = form.elements[key].value;
     for (const key of ['wpm','frequency','volume','recall','reveal','rest','count']) {
       if (form.elements[key].value.trim() === '') throw new Error(`${key} を入力してください。`);
@@ -521,15 +527,12 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       document.getElementById('selected-count').textContent = '0';
       document.getElementById('selected-characters').textContent = '文字数の上限を超えています';
       document.getElementById('unsupported').textContent = error.message;
-      document.getElementById('ambiguity').textContent = '';
       return;
     }
     const {chosen,unsupported} = W.selectCharacters(names,form.elements.custom.value);
     document.getElementById('selected-count').textContent = chosen.length;
     document.getElementById('selected-characters').textContent = chosen.join(' ' ) || '選択されていません';
     document.getElementById('unsupported').textContent = unsupported.length ? `未対応文字: ${unsupported.join(' ')}` : '';
-    document.getElementById('ambiguity').textContent = chosen.includes('X') && chosen.includes('×') ?
-      'X と × は同じ符号です。音だけでは区別できません。' : '';
   }
   function report(error) { message.textContent = error?.message || String(error); }
   function renderManuscript() {
@@ -616,7 +619,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     try {
       const blob = new Blob([W.manuscriptText(activeResult.manuscript)],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.2.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.3.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }
@@ -632,7 +635,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   });
   document.getElementById('restore').addEventListener('click',() => {
     try {
-      const raw = localStorage.getItem(W.settings.storageKey);
+      const raw = localStorage.getItem('wabun-cw-trainer-v1');
       if (!raw) { message.textContent = 'ブラウザに保存された設定がありません。'; return; }
       put(W.settings.parse(raw));
       message.textContent = '保存設定を復元しました。';
@@ -642,7 +645,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     try {
       const blob = new Blob([JSON.stringify(read(),null,2)],{type:'application/json'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'international-cw-settings-v1.json'; link.click();
+      link.href = url; link.download = 'wabun-settings-v1.json'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       message.textContent = '設定を JSON で保存しました。';
     } catch (error) { report(error); }

@@ -2,20 +2,69 @@
   'use strict';
   const W = root.InternationalCW, form = document.getElementById('settings-form');
   const presetBox = document.getElementById('presets');
+  const symbolBoxes = {confirmed:[], other:[]};
+  const symbolGroupInputs = {confirmed:document.getElementById('group-confirmed'),
+    other:document.getElementById('group-other')};
   const message = document.getElementById('message');
   const resultPanel = document.getElementById('result-panel');
   const resultMessage = document.getElementById('result-message');
   let activeResult = null;
-  for (const name of Object.keys(W.presets)) {
+  for (const name of Object.keys(W.presets).filter(name =>
+    name !== '欧文記号' && ![...W.symbolGroups.confirmed,...W.symbolGroups.other]
+      .some(character => name === W.symbolPresetName(character)))) {
     const label = document.createElement('label'); label.className = 'preset';
     const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
     input.name = 'preset'; label.append(input, document.createTextNode(name)); presetBox.append(label);
   }
+  for (const [group,characters] of Object.entries(W.symbolGroups)) {
+    const container = document.getElementById(`symbols-${group}`);
+    for (const character of characters) {
+      const label = document.createElement('label'); label.className = 'checkbox';
+      const input = document.createElement('input'); input.type = 'checkbox';
+      input.name = 'symbol'; input.value = W.symbolPresetName(character);
+      label.append(input,document.createTextNode(character === '=' ? '=（BT）' : character));
+      container.append(label); symbolBoxes[group].push(input);
+      input.addEventListener('change',() => { syncSymbolGroups(); preview(); });
+    }
+    symbolGroupInputs[group].addEventListener('change',event => {
+      for (const input of symbolBoxes[group]) input.checked = event.target.checked;
+      syncSymbolGroups(); preview();
+    });
+  }
+  function selectedPresets() {
+    const generic = [...presetBox.querySelectorAll('input:checked')].map(input => input.value);
+    const symbols = [...symbolBoxes.confirmed,...symbolBoxes.other];
+    // 全記号選択時は従来のプリセット名と出題順を保つ。
+    return [...generic,...(symbols.every(input => input.checked) ? ['欧文記号'] :
+      symbols.filter(input => input.checked).map(input => input.value))];
+  }
+  function syncSymbolGroups() {
+    const selected = [];
+    for (const [group,inputs] of Object.entries(symbolBoxes)) {
+      const count = inputs.filter(input => input.checked).length;
+      symbolGroupInputs[group].checked = count === inputs.length;
+      symbolGroupInputs[group].indeterminate = count > 0 && count < inputs.length;
+      selected.push(...inputs.filter(input => input.checked).map(input => W.presets[input.value]));
+    }
+    document.getElementById('selected-symbols').textContent =
+      selected.length ? `選択中の記号（${selected.length}字）：${selected.join(' ')}` : '選択中の記号：なし';
+  }
+  function setSymbols(confirmed,other) {
+    for (const input of symbolBoxes.confirmed) input.checked = confirmed;
+    for (const input of symbolBoxes.other) input.checked = other;
+    syncSymbolGroups(); preview();
+  }
+  document.getElementById('exam-symbols').addEventListener('click',() => setSymbols(true,false));
+  document.getElementById('all-symbols').addEventListener('click',() => setSymbols(true,true));
+  document.getElementById('clear-symbols').addEventListener('click',() => setSymbols(false,false));
   function put(data) {
     for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','custom'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
+    for (const input of [...symbolBoxes.confirmed,...symbolBoxes.other])
+      input.checked = data.presets.includes('欧文記号') || data.presets.includes(input.value);
+    syncSymbolGroups();
     preview();
   }
   function read() {
@@ -26,11 +75,12 @@
       data[key] = Number(form.elements[key].value);
     }
     data.showCode = form.elements.showCode.checked;
-    data.presets = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
+    data.presets = selectedPresets();
     return W.settings.validate(data);
   }
   function preview() {
-    const names = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
+    syncSymbolGroups();
+    const names = selectedPresets();
     try { W.settings.checkCustomLength(form.elements.custom.value); }
     catch (error) {
       document.getElementById('selected-count').textContent = '0';
@@ -99,7 +149,11 @@
   const trainer = new W.Trainer(new W.audio.MorseAudio(),update);
   put(W.settings.load()); trainer.snapshot();
   form.addEventListener('submit',event => event.preventDefault());
-  form.addEventListener('input',preview);
+  form.addEventListener('input',event => {
+    // 親チェックボックスのchangeより前に子の状態から親を上書きしない。
+    if (event.target !== symbolGroupInputs.confirmed && event.target !== symbolGroupInputs.other)
+      preview();
+  });
   async function startTraining(script = null) {
     try {
       const config = read(); message.textContent = '';
@@ -131,7 +185,7 @@
     try {
       const blob = new Blob([W.manuscriptText(activeResult.manuscript)],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.2.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.3.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }

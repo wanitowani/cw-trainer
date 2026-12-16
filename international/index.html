@@ -65,7 +65,7 @@
           <label>訓練モード<select name="mode"><option value="reflex">反射訓練</option><option value="learn">音感習得</option></select></label>
           <label>出題方式<select name="order"><option value="random">完全ランダム</option><option value="sequential">順番出題</option><option value="shuffle">均等シャッフル</option></select></label>
           <label>符号速度（WPM）<input name="wpm" type="number" min="5" max="40" step="1"></label>
-          <label>周波数（Hz）<input name="frequency" type="number" min="300" max="1200" step="1"></label>
+          <label>周波数（Hz）<input name="frequency" type="number" min="300" max="1200" step="1" value="650"></label>
           <label>音量（%）<input name="volume" type="number" min="0" max="100" step="1"></label>
           <label>想起時間（秒）<input name="recall" type="number" min="0" max="5" step="0.1"></label>
           <label>正解表示時間（秒）<input name="reveal" type="number" min="0.2" max="5" step="0.1"></label>
@@ -76,6 +76,18 @@
         <h3>出題文字</h3>
         <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
         <div id="presets" class="presets"></div>
+        <fieldset class="symbol-selection">
+          <legend>欧文記号の選択</legend>
+          <p class="hint">グループAは提供された欧文暗語の練習原稿・暫定試験原稿で確認された記号です。グループBも出題対象外とは限りません。</p>
+          <div class="symbol-actions">
+            <button id="exam-symbols" type="button">3総通向け記号選択（/・=）</button>
+            <button id="all-symbols" type="button">全記号を選択</button>
+            <button id="clear-symbols" type="button">全記号を解除</button>
+          </div>
+          <div class="symbol-group"><label class="checkbox"><input id="group-confirmed" type="checkbox">グループAを一括選択（原稿で確認）</label><div id="symbols-confirmed" class="symbol-items"></div></div>
+          <div class="symbol-group"><label class="checkbox"><input id="group-other" type="checkbox">グループBを一括選択（その他）</label><div id="symbols-other" class="symbol-items"></div></div>
+          <p id="selected-symbols" role="status">選択中の記号：なし</p>
+        </fieldset>
         <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：ABC123"></label>
         <div class="selection"><strong>出題対象（<span id="selected-count">0</span>字）</strong><p id="selected-characters"></p><p id="unsupported" class="error"></p><p id="ambiguity" class="hint"></p></div>
         <div class="save-controls">

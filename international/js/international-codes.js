@@ -16,13 +16,19 @@
   ];
   const codes = Object.freeze(Object.fromEntries(rows.map(([character, pattern]) =>
     [character, Object.freeze({ character, pattern, source })])));
+  // 記号の分類は提供された欧文暗語練習原稿と暫定試験原稿に基づく。
+  // その他の記号が試験に出ないことを意味しない。
+  const symbolGroups = Object.freeze({confirmed:'/=', other:".,:?'-()\"+@×"});
+  const symbolPresetName = character => `記号:${character}`;
   const presets = Object.freeze({
     'ABCDE':'ABCDE', 'FGHIJ':'FGHIJ', 'KLMNO':'KLMNO', 'PQRST':'PQRST',
     'UVWXYZ':'UVWXYZ', 'A～J':'ABCDEFGHIJ', 'A～O':'ABCDEFGHIJKLMNO',
     'A～T':'ABCDEFGHIJKLMNOPQRST', 'A～Z':'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
     '数字0～9':'0123456789', '欧文記号':'.,:?\'-()/=+"×@',
     'B・D':'BD', 'U・V':'UV', 'E・I・S・H':'EISH', 'T・M・O':'TMO',
-    'A・R・L':'ARL'
+    'A・R・L':'ARL',
+    ...Object.fromEntries([...symbolGroups.confirmed, ...symbolGroups.other]
+      .map(character => [symbolPresetName(character),character]))
   });
   function normalizeCharacter(character) {
     if (/^[０-９]$/.test(character)) return String(character.charCodeAt(0) - 0xff10);
@@ -48,5 +54,7 @@
   root.InternationalCW = root.InternationalCW || {};
   root.InternationalCW.codes = codes;
   root.InternationalCW.presets = presets;
+  root.InternationalCW.symbolGroups = symbolGroups;
+  root.InternationalCW.symbolPresetName = symbolPresetName;
   root.InternationalCW.selectCharacters = selectCharacters;
 })(window);
