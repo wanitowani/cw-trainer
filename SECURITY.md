@@ -1,6 +1,6 @@
 # SECURITY
 
-対象：CW Trainer Ver.0.1.3。実機受入には未確認項目があります。
+対象：CW Trainer Ver.0.1.4。実機受入には未確認項目があります。
 
 公開Web版の和文・欧文アプリとトップページにはmeta CSPを適用します。外部通信、外部スクリプト、eval、プラグイン読み込みを許可しません。オフラインZIPと単一HTMLにはこのCSPを適用していません。meta CSPではframe-ancestorsやReport-Onlyを適用できません。
 

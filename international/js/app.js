@@ -58,7 +58,7 @@
   document.getElementById('all-symbols').addEventListener('click',() => setSymbols(true,true));
   document.getElementById('clear-symbols').addEventListener('click',() => setSymbols(false,false));
   function put(data) {
-    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','custom'])
+    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
@@ -67,19 +67,24 @@
     syncSymbolGroups();
     preview();
   }
-  function read() {
+  function read(overrides = {}) {
     const data = {appId:W.settings.appId,version:1};
     for (const key of ['mode','order','custom']) data[key] = form.elements[key].value;
-    for (const key of ['wpm','frequency','volume','recall','reveal','rest','count']) {
+    for (const key of ['wpm','frequency','volume','recall','reveal','rest','count','groupLength']) {
       if (form.elements[key].value.trim() === '') throw new Error(`${key} を入力してください。`);
       data[key] = Number(form.elements[key].value);
     }
     data.showCode = form.elements.showCode.checked;
     data.presets = selectedPresets();
-    return W.settings.validate(data);
+    return W.settings.validate({...data,...overrides});
   }
   function preview() {
     syncSymbolGroups();
+    const total = Number(form.elements.count.value) * Number(form.elements.groupLength.value);
+    document.getElementById('total-characters').textContent = Number.isFinite(total) ?
+      String(total) : '—';
+    document.getElementById('total-warning').textContent = total > 1000 ?
+      '総文字数は1,000文字以内にしてください。' : '';
     const names = selectedPresets();
     try { W.settings.checkCustomLength(form.elements.custom.value); }
     catch (error) {
@@ -99,7 +104,13 @@
   function report(error) { message.textContent = error?.message || String(error); }
   function renderManuscript() {
     document.getElementById('manuscript').textContent = activeResult ?
-      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value)) : '';
+      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value),
+        activeResult.config.groupLength) : '';
+  }
+  function exportManuscript() {
+    return activeResult.config.groupLength === 1 ? W.manuscriptText(activeResult.manuscript) :
+      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value),
+        activeResult.config.groupLength);
   }
   function renderResult(result) {
     if (activeResult === result) return;
@@ -111,8 +122,18 @@
     const config = result.config;
     const orderNames = {sequential:'順番出題',random:'完全ランダム',shuffle:'均等シャッフル'};
     document.getElementById('result-outcome').textContent = result.outcome === 'finished' ?
-      '正常終了' : '途中停止（再生が完了した文字のみ）';
-    document.getElementById('result-count').textContent = String(result.manuscript.length);
+      '正常終了' : '途中停止（送信完了した文字群のみ）';
+    document.getElementById('result-count').textContent =
+      String(result.manuscript.length * config.groupLength);
+    document.getElementById('result-groups').textContent = String(result.manuscript.length);
+    document.getElementById('result-group-length').textContent = String(config.groupLength);
+    const grouped = config.groupLength > 1;
+    document.getElementById('group-size-label').textContent = grouped ?
+      '原稿の表示形式（文字群の境界は保持）' : '原稿の表示形式';
+    const options = document.getElementById('group-size').options;
+    options[0].textContent = grouped ? '改行なし' : '区切りなし';
+    options[1].textContent = grouped ? '5群ごとに改行' : '5文字区切り';
+    options[2].textContent = grouped ? '10群ごとに改行' : '10文字区切り';
     document.getElementById('result-wpm').textContent = `${config.wpm} WPM`;
     for (const key of ['recall','reveal','rest'])
       document.getElementById(`result-${key}`).textContent = `${config[key]} 秒`;
@@ -136,8 +157,9 @@
     answer.textContent = visible ? view.current : view.state === 'finished' ? '完了' :
       view.state === 'idle' ? '開始してください' : view.state === 'paused' ? '一時停止' : '？';
     answer.classList.toggle('placeholder',!visible);
+    answer.classList.toggle('group-answer',Boolean(visible && view.current.length > 1));
     document.getElementById('code').textContent = visible && trainer.config.showCode ?
-      W.codes[view.current].pattern.replaceAll('.', '・').replaceAll('-', '－') : '';
+      [...view.current].map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
     const locked = !['idle','finished'].includes(view.state);
     for (const element of form.querySelectorAll('input,select,button')) element.disabled = locked;
     document.getElementById('start').disabled = locked;
@@ -154,21 +176,23 @@
     if (event.target !== symbolGroupInputs.confirmed && event.target !== symbolGroupInputs.other)
       preview();
   });
-  async function startTraining(script = null) {
+  async function startTraining(script = null, fixedGroupLength = null) {
     try {
-      const config = read(); message.textContent = '';
+      const config = read(script ? {groupLength:fixedGroupLength,count:script.length} : {});
+      message.textContent = '';
       await trainer.start(config,W.selectCharacters(config.presets,config.custom).chosen,script);
     } catch (error) { report(error); }
   }
   document.getElementById('start').addEventListener('click',() => startTraining());
   document.getElementById('new-manuscript').addEventListener('click',() => startTraining());
   document.getElementById('retry-manuscript').addEventListener('click',() => {
-    if (activeResult?.manuscript.length) startTraining([...activeResult.manuscript]);
+    if (activeResult?.manuscript.length)
+      startTraining([...activeResult.manuscript],activeResult.config.groupLength);
   });
   document.getElementById('group-size').addEventListener('change',renderManuscript);
   document.getElementById('copy-manuscript').addEventListener('click',async () => {
     if (!activeResult?.manuscript.length) return;
-    const raw = W.manuscriptText(activeResult.manuscript);
+    const raw = exportManuscript();
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(raw);
@@ -183,9 +207,9 @@
   document.getElementById('download-manuscript').addEventListener('click',() => {
     if (!activeResult?.manuscript.length) return;
     try {
-      const blob = new Blob([W.manuscriptText(activeResult.manuscript)],{type:'text/plain;charset=utf-8'});
+      const blob = new Blob([exportManuscript()],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.3.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.4.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }

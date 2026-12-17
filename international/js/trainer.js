@@ -10,10 +10,10 @@
     snapshot() { this.update({state:this.state, current:this.current, completed:this.completed,
       total:this.config?.count || 0, showAnswer:this.showAnswer || false,
       result:['idle','finished'].includes(this.state) ? this.lastResult : null}); }
-    choose() {
-      if (this.fixedScript) return this.fixedScript[this.completed];
+    choose(offset = 0) {
       const chars = this.characters;
-      if (this.config.order === 'sequential') return chars[this.completed % chars.length];
+      if (this.config.order === 'sequential')
+        return chars[(this.completed * (this.config.groupLength || 1) + offset) % chars.length];
       if (this.config.order === 'random') return chars[Math.floor(Math.random() * chars.length)];
       if (!this.shuffleBag.length) {
         this.shuffleBag = [...chars];
@@ -23,6 +23,10 @@
         }
       }
       return this.shuffleBag.pop();
+    }
+    chooseGroup() {
+      if (this.fixedScript) return this.fixedScript[this.completed];
+      return Array.from({length:this.config.groupLength || 1},(_,index) => this.choose(index)).join('');
     }
     wait(seconds, generation) {
       return new Promise(resolve => {
@@ -43,10 +47,17 @@
     }
     async start(config, characters, fixedScript = null) {
       if (!['idle','finished'].includes(this.state)) return;
-      if (fixedScript && (!fixedScript.length || fixedScript.some(char => !root.InternationalCW.codes[char])))
+      const groupLength = config.groupLength === undefined ? 1 : config.groupLength;
+      if (!Number.isInteger(groupLength) || groupLength < 1 || groupLength > 5 ||
+          !Number.isInteger(config.count) || config.count < 1 || config.count * groupLength > 1000)
+        throw new Error('総文字数は1,000文字以内にしてください。');
+      if (fixedScript && (!fixedScript.length || fixedScript.length * groupLength > 1000 ||
+          fixedScript.some(group => typeof group !== 'string' ||
+            Array.from(group).length !== groupLength ||
+            [...group].some(char => !root.InternationalCW.codes[char]))))
         throw new Error('再訓練できる出題原稿がありません。');
       this.cancel();
-      this.config = {...config, count:fixedScript ? fixedScript.length : config.count,
+      this.config = {...config, groupLength, count:fixedScript ? fixedScript.length : config.count,
         fixedManuscript:Boolean(fixedScript)};
       this.characters = [...characters]; this.completed = 0;
       this.current = null; this.shuffleBag = []; this.showAnswer = false;
@@ -63,12 +74,12 @@
     }
     async run(generation) {
       while (this.generation === generation && this.completed < this.config.count) {
-        if (!this.current) { this.current = this.choose(); this.currentRecorded = false; }
+        if (!this.current) { this.current = this.chooseGroup(); this.currentRecorded = false; }
         this.showAnswer = this.config.mode === 'learn';
         this.state = 'playing'; this.snapshot();
         if (this.config.mode === 'learn' && !(await this.wait(0.3,generation))) return;
         let result;
-        try { result = await this.audio.play(root.InternationalCW.codes[this.current].pattern,
+        try { result = await this.audio.play([...this.current].map(char => root.InternationalCW.codes[char].pattern),
           this.config.wpm,this.config.frequency,this.config.volume); }
         catch (_) { this.stop(); this.update({error:'音声の再生に失敗しました。'}); return; }
         if (result.cancelled || this.generation !== generation) return;
@@ -114,9 +125,17 @@
       this.showAnswer = false; this.shuffleBag = []; this.snapshot();
     }
   }
-  root.InternationalCW.manuscriptText = chars => chars.join('');
-  root.InternationalCW.formatManuscript = (chars, groupSize) => {
+  root.InternationalCW.manuscriptText = (chars, groupLength = 1) =>
+    groupLength === 1 ? chars.join('') : chars.join(' ');
+  root.InternationalCW.formatManuscript = (chars, groupSize, groupLength = 1) => {
     const text = [...chars];
+    if (groupLength > 1) {
+      if (!groupSize) return text.join(' ');
+      const lines = [];
+      for (let i = 0; i < text.length; i += groupSize)
+        lines.push(text.slice(i,i + groupSize).join(' '));
+      return lines.join('\n');
+    }
     if (!groupSize) return text.join('');
     const groups = [];
     for (let i = 0; i < text.length; i += groupSize) groups.push(text.slice(i,i + groupSize).join(''));

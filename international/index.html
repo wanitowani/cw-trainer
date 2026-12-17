@@ -33,13 +33,15 @@
       <p id="result-outcome" class="result-outcome"></p>
       <dl class="result-meta">
         <div><dt>出題文字数</dt><dd id="result-count"></dd></div>
+        <div><dt>出題文字群数</dt><dd id="result-groups"></dd></div>
+        <div><dt>1群の文字数</dt><dd id="result-group-length"></dd></div>
         <div><dt>符号速度</dt><dd id="result-wpm"></dd></div>
         <div><dt>想起時間</dt><dd id="result-recall"></dd></div>
         <div><dt>正解表示時間</dt><dd id="result-reveal"></dd></div>
         <div><dt>休止時間</dt><dd id="result-rest"></dd></div>
         <div><dt>出題方式</dt><dd id="result-order"></dd></div>
       </dl>
-      <label for="group-size">原稿の表示形式
+      <label for="group-size"><span id="group-size-label">原稿の表示形式</span>
         <select id="group-size">
           <option value="0">区切りなし</option>
           <option value="5" selected>5文字区切り</option>
@@ -71,8 +73,15 @@
           <label>正解表示時間（秒）<input name="reveal" type="number" min="0.2" max="5" step="0.1"></label>
           <label>休止時間（秒）<input name="rest" type="number" min="0" max="3" step="0.1"></label>
           <label>出題数<input name="count" type="number" min="1" max="1000" step="1"></label>
+          <label>連続文字数<select name="groupLength">
+            <option value="1">1文字（従来）</option><option value="2">2文字連続</option>
+            <option value="3">3文字連続</option><option value="4">4文字連続</option>
+            <option value="5">5文字連続</option>
+          </select></label>
           <label class="checkbox"><input name="showCode" type="checkbox">符号表記を表示</label>
         </div>
+        <p class="hint">出題数は文字群の数です。総文字数：<strong id="total-characters">50</strong>文字（上限1,000文字）</p>
+        <p id="total-warning" class="error" role="status"></p>
         <h3>出題文字</h3>
         <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
         <div id="presets" class="presets"></div>

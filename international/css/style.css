@@ -9,6 +9,7 @@ section { background: white; border: 1px solid #d8e0e4; border-radius: 8px; marg
 .practice-meta { display: flex; justify-content: space-between; color: #405662; font-weight: bold; }
 .answer { min-height: 170px; display: grid; place-items: center; font-size: clamp(2rem, 10vw, 5.5rem); font-weight: bold; line-height: 1.2; }
 .answer.placeholder { font-size: 2rem; color: #61727b; }
+.answer.group-answer { font-size: clamp(1.8rem, 7vw, 4rem); letter-spacing: .08em; overflow-wrap: anywhere; }
 .code { min-height: 36px; font-size: 1.4rem; letter-spacing: .15em; }
 .controls, .save-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 button, .import-button { font: inherit; padding: 10px 16px; border: 1px solid #8da1ab; border-radius: 5px; background: white; color: #1b2831; cursor: pointer; }

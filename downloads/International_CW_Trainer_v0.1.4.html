@@ -39,6 +39,7 @@ section { background: white; border: 1px solid #d8e0e4; border-radius: 8px; marg
 .practice-meta { display: flex; justify-content: space-between; color: #405662; font-weight: bold; }
 .answer { min-height: 170px; display: grid; place-items: center; font-size: clamp(2rem, 10vw, 5.5rem); font-weight: bold; line-height: 1.2; }
 .answer.placeholder { font-size: 2rem; color: #61727b; }
+.answer.group-answer { font-size: clamp(1.8rem, 7vw, 4rem); letter-spacing: .08em; overflow-wrap: anywhere; }
 .code { min-height: 36px; font-size: 1.4rem; letter-spacing: .15em; }
 .controls, .save-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 button, .import-button { font: inherit; padding: 10px 16px; border: 1px solid #8da1ab; border-radius: 5px; background: white; color: #1b2831; cursor: pointer; }
@@ -107,13 +108,15 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       <p id="result-outcome" class="result-outcome"></p>
       <dl class="result-meta">
         <div><dt>出題文字数</dt><dd id="result-count"></dd></div>
+        <div><dt>出題文字群数</dt><dd id="result-groups"></dd></div>
+        <div><dt>1群の文字数</dt><dd id="result-group-length"></dd></div>
         <div><dt>符号速度</dt><dd id="result-wpm"></dd></div>
         <div><dt>想起時間</dt><dd id="result-recall"></dd></div>
         <div><dt>正解表示時間</dt><dd id="result-reveal"></dd></div>
         <div><dt>休止時間</dt><dd id="result-rest"></dd></div>
         <div><dt>出題方式</dt><dd id="result-order"></dd></div>
       </dl>
-      <label for="group-size">原稿の表示形式
+      <label for="group-size"><span id="group-size-label">原稿の表示形式</span>
         <select id="group-size">
           <option value="0">区切りなし</option>
           <option value="5" selected>5文字区切り</option>
@@ -145,8 +148,15 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
           <label>正解表示時間（秒）<input name="reveal" type="number" min="0.2" max="5" step="0.1"></label>
           <label>休止時間（秒）<input name="rest" type="number" min="0" max="3" step="0.1"></label>
           <label>出題数<input name="count" type="number" min="1" max="1000" step="1"></label>
+          <label>連続文字数<select name="groupLength">
+            <option value="1">1文字（従来）</option><option value="2">2文字連続</option>
+            <option value="3">3文字連続</option><option value="4">4文字連続</option>
+            <option value="5">5文字連続</option>
+          </select></label>
           <label class="checkbox"><input name="showCode" type="checkbox">符号表記を表示</label>
         </div>
+        <p class="hint">出題数は文字群の数です。総文字数：<strong id="total-characters">50</strong>文字（上限1,000文字）</p>
+        <p id="total-warning" class="error" role="status"></p>
         <h3>出題文字</h3>
         <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
         <div id="presets" class="presets"></div>
@@ -243,10 +253,11 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   const appId = 'international-cw-trainer';
   const storageKey = 'international-cw-trainer-v1';
   const defaults = Object.freeze({appId, version:1, mode:'reflex', order:'random', wpm:28, frequency:650,
-    volume:50, recall:1.5, reveal:1, rest:0.5, count:50, showCode:false,
+    volume:50, recall:1.5, reveal:1, rest:0.5, count:50, groupLength:1, showCode:false,
     presets:['A～J'], custom:''});
   const limits = {wpm:[5,40,1], frequency:[300,1200,1], volume:[0,100,1],
-    recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1]};
+    recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1],
+    groupLength:[1,5,1]};
   const maxJsonBytes = 64 * 1024;
   const maxCustomCharacters = 1024;
   const allowedKeys = Object.keys(defaults);
@@ -266,9 +277,11 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       if (typeof key !== 'string' || !allowedSet.has(key))
         throw new Error(`許可されていない設定項目: ${String(key)}`);
     for (const key of allowedKeys)
-      if (!Object.hasOwn(value,key)) throw new Error(`必須の設定項目がありません: ${key}`);
+      if (key !== 'groupLength' && !Object.hasOwn(value,key))
+        throw new Error(`必須の設定項目がありません: ${key}`);
     const data = {};
-    for (const key of allowedKeys) data[key] = value[key];
+    for (const key of allowedKeys)
+      data[key] = key === 'groupLength' && !Object.hasOwn(value,key) ? 1 : value[key];
     if (data.version !== 1) throw new Error('設定ファイルの版に対応していません。');
     if (!['reflex','learn'].includes(data.mode) || !['sequential','random','shuffle'].includes(data.order))
       throw new Error('モードまたは出題方式が不正です。');
@@ -279,6 +292,8 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
           Math.abs(number / step - Math.round(number / step)) > 1e-7)
         throw new Error(`${key} の値が範囲外です。`);
     }
+    if (data.count * data.groupLength > 1000)
+      throw new Error('総文字数は1,000文字以内にしてください。');
     if (typeof data.showCode !== 'boolean' || !Array.isArray(data.presets) ||
         data.presets.length > maxPresets ||
         data.presets.some(p => typeof p !== 'string' || !Object.hasOwn(root.InternationalCW.presets,p)) ||
@@ -323,10 +338,15 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     const unit = unitSeconds(wpm);
     const result = [];
     let cursor = 0;
-    for (let i=0; i<pattern.length; i++) {
-      const length = (pattern[i] === '-' ? 3 : 1) * unit;
-      result.push({start:cursor, end:cursor + length});
-      cursor += length + (i < pattern.length - 1 ? unit : 0);
+    const letters = Array.isArray(pattern) ? pattern : [pattern];
+    for (let letter=0; letter<letters.length; letter++) {
+      const marks = letters[letter];
+      for (let i=0; i<marks.length; i++) {
+        const length = (marks[i] === '-' ? 3 : 1) * unit;
+        result.push({start:cursor, end:cursor + length});
+        cursor += length + (i < marks.length - 1 ? unit : 0);
+      }
+      if (letter < letters.length - 1) cursor += 3 * unit;
     }
     return {events:result, duration:cursor};
   }
@@ -395,10 +415,10 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     snapshot() { this.update({state:this.state, current:this.current, completed:this.completed,
       total:this.config?.count || 0, showAnswer:this.showAnswer || false,
       result:['idle','finished'].includes(this.state) ? this.lastResult : null}); }
-    choose() {
-      if (this.fixedScript) return this.fixedScript[this.completed];
+    choose(offset = 0) {
       const chars = this.characters;
-      if (this.config.order === 'sequential') return chars[this.completed % chars.length];
+      if (this.config.order === 'sequential')
+        return chars[(this.completed * (this.config.groupLength || 1) + offset) % chars.length];
       if (this.config.order === 'random') return chars[Math.floor(Math.random() * chars.length)];
       if (!this.shuffleBag.length) {
         this.shuffleBag = [...chars];
@@ -408,6 +428,10 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
         }
       }
       return this.shuffleBag.pop();
+    }
+    chooseGroup() {
+      if (this.fixedScript) return this.fixedScript[this.completed];
+      return Array.from({length:this.config.groupLength || 1},(_,index) => this.choose(index)).join('');
     }
     wait(seconds, generation) {
       return new Promise(resolve => {
@@ -428,10 +452,17 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     async start(config, characters, fixedScript = null) {
       if (!['idle','finished'].includes(this.state)) return;
-      if (fixedScript && (!fixedScript.length || fixedScript.some(char => !root.InternationalCW.codes[char])))
+      const groupLength = config.groupLength === undefined ? 1 : config.groupLength;
+      if (!Number.isInteger(groupLength) || groupLength < 1 || groupLength > 5 ||
+          !Number.isInteger(config.count) || config.count < 1 || config.count * groupLength > 1000)
+        throw new Error('総文字数は1,000文字以内にしてください。');
+      if (fixedScript && (!fixedScript.length || fixedScript.length * groupLength > 1000 ||
+          fixedScript.some(group => typeof group !== 'string' ||
+            Array.from(group).length !== groupLength ||
+            [...group].some(char => !root.InternationalCW.codes[char]))))
         throw new Error('再訓練できる出題原稿がありません。');
       this.cancel();
-      this.config = {...config, count:fixedScript ? fixedScript.length : config.count,
+      this.config = {...config, groupLength, count:fixedScript ? fixedScript.length : config.count,
         fixedManuscript:Boolean(fixedScript)};
       this.characters = [...characters]; this.completed = 0;
       this.current = null; this.shuffleBag = []; this.showAnswer = false;
@@ -448,12 +479,12 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     async run(generation) {
       while (this.generation === generation && this.completed < this.config.count) {
-        if (!this.current) { this.current = this.choose(); this.currentRecorded = false; }
+        if (!this.current) { this.current = this.chooseGroup(); this.currentRecorded = false; }
         this.showAnswer = this.config.mode === 'learn';
         this.state = 'playing'; this.snapshot();
         if (this.config.mode === 'learn' && !(await this.wait(0.3,generation))) return;
         let result;
-        try { result = await this.audio.play(root.InternationalCW.codes[this.current].pattern,
+        try { result = await this.audio.play([...this.current].map(char => root.InternationalCW.codes[char].pattern),
           this.config.wpm,this.config.frequency,this.config.volume); }
         catch (_) { this.stop(); this.update({error:'音声の再生に失敗しました。'}); return; }
         if (result.cancelled || this.generation !== generation) return;
@@ -499,9 +530,17 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       this.showAnswer = false; this.shuffleBag = []; this.snapshot();
     }
   }
-  root.InternationalCW.manuscriptText = chars => chars.join('');
-  root.InternationalCW.formatManuscript = (chars, groupSize) => {
+  root.InternationalCW.manuscriptText = (chars, groupLength = 1) =>
+    groupLength === 1 ? chars.join('') : chars.join(' ');
+  root.InternationalCW.formatManuscript = (chars, groupSize, groupLength = 1) => {
     const text = [...chars];
+    if (groupLength > 1) {
+      if (!groupSize) return text.join(' ');
+      const lines = [];
+      for (let i = 0; i < text.length; i += groupSize)
+        lines.push(text.slice(i,i + groupSize).join(' '));
+      return lines.join('\n');
+    }
     if (!groupSize) return text.join('');
     const groups = [];
     for (let i = 0; i < text.length; i += groupSize) groups.push(text.slice(i,i + groupSize).join(''));
@@ -572,7 +611,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   document.getElementById('all-symbols').addEventListener('click',() => setSymbols(true,true));
   document.getElementById('clear-symbols').addEventListener('click',() => setSymbols(false,false));
   function put(data) {
-    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','custom'])
+    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
@@ -581,19 +620,24 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     syncSymbolGroups();
     preview();
   }
-  function read() {
+  function read(overrides = {}) {
     const data = {appId:W.settings.appId,version:1};
     for (const key of ['mode','order','custom']) data[key] = form.elements[key].value;
-    for (const key of ['wpm','frequency','volume','recall','reveal','rest','count']) {
+    for (const key of ['wpm','frequency','volume','recall','reveal','rest','count','groupLength']) {
       if (form.elements[key].value.trim() === '') throw new Error(`${key} を入力してください。`);
       data[key] = Number(form.elements[key].value);
     }
     data.showCode = form.elements.showCode.checked;
     data.presets = selectedPresets();
-    return W.settings.validate(data);
+    return W.settings.validate({...data,...overrides});
   }
   function preview() {
     syncSymbolGroups();
+    const total = Number(form.elements.count.value) * Number(form.elements.groupLength.value);
+    document.getElementById('total-characters').textContent = Number.isFinite(total) ?
+      String(total) : '—';
+    document.getElementById('total-warning').textContent = total > 1000 ?
+      '総文字数は1,000文字以内にしてください。' : '';
     const names = selectedPresets();
     try { W.settings.checkCustomLength(form.elements.custom.value); }
     catch (error) {
@@ -613,7 +657,13 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   function report(error) { message.textContent = error?.message || String(error); }
   function renderManuscript() {
     document.getElementById('manuscript').textContent = activeResult ?
-      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value)) : '';
+      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value),
+        activeResult.config.groupLength) : '';
+  }
+  function exportManuscript() {
+    return activeResult.config.groupLength === 1 ? W.manuscriptText(activeResult.manuscript) :
+      W.formatManuscript(activeResult.manuscript,Number(document.getElementById('group-size').value),
+        activeResult.config.groupLength);
   }
   function renderResult(result) {
     if (activeResult === result) return;
@@ -625,8 +675,18 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     const config = result.config;
     const orderNames = {sequential:'順番出題',random:'完全ランダム',shuffle:'均等シャッフル'};
     document.getElementById('result-outcome').textContent = result.outcome === 'finished' ?
-      '正常終了' : '途中停止（再生が完了した文字のみ）';
-    document.getElementById('result-count').textContent = String(result.manuscript.length);
+      '正常終了' : '途中停止（送信完了した文字群のみ）';
+    document.getElementById('result-count').textContent =
+      String(result.manuscript.length * config.groupLength);
+    document.getElementById('result-groups').textContent = String(result.manuscript.length);
+    document.getElementById('result-group-length').textContent = String(config.groupLength);
+    const grouped = config.groupLength > 1;
+    document.getElementById('group-size-label').textContent = grouped ?
+      '原稿の表示形式（文字群の境界は保持）' : '原稿の表示形式';
+    const options = document.getElementById('group-size').options;
+    options[0].textContent = grouped ? '改行なし' : '区切りなし';
+    options[1].textContent = grouped ? '5群ごとに改行' : '5文字区切り';
+    options[2].textContent = grouped ? '10群ごとに改行' : '10文字区切り';
     document.getElementById('result-wpm').textContent = `${config.wpm} WPM`;
     for (const key of ['recall','reveal','rest'])
       document.getElementById(`result-${key}`).textContent = `${config[key]} 秒`;
@@ -650,8 +710,9 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     answer.textContent = visible ? view.current : view.state === 'finished' ? '完了' :
       view.state === 'idle' ? '開始してください' : view.state === 'paused' ? '一時停止' : '？';
     answer.classList.toggle('placeholder',!visible);
+    answer.classList.toggle('group-answer',Boolean(visible && view.current.length > 1));
     document.getElementById('code').textContent = visible && trainer.config.showCode ?
-      W.codes[view.current].pattern.replaceAll('.', '・').replaceAll('-', '－') : '';
+      [...view.current].map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
     const locked = !['idle','finished'].includes(view.state);
     for (const element of form.querySelectorAll('input,select,button')) element.disabled = locked;
     document.getElementById('start').disabled = locked;
@@ -668,21 +729,23 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     if (event.target !== symbolGroupInputs.confirmed && event.target !== symbolGroupInputs.other)
       preview();
   });
-  async function startTraining(script = null) {
+  async function startTraining(script = null, fixedGroupLength = null) {
     try {
-      const config = read(); message.textContent = '';
+      const config = read(script ? {groupLength:fixedGroupLength,count:script.length} : {});
+      message.textContent = '';
       await trainer.start(config,W.selectCharacters(config.presets,config.custom).chosen,script);
     } catch (error) { report(error); }
   }
   document.getElementById('start').addEventListener('click',() => startTraining());
   document.getElementById('new-manuscript').addEventListener('click',() => startTraining());
   document.getElementById('retry-manuscript').addEventListener('click',() => {
-    if (activeResult?.manuscript.length) startTraining([...activeResult.manuscript]);
+    if (activeResult?.manuscript.length)
+      startTraining([...activeResult.manuscript],activeResult.config.groupLength);
   });
   document.getElementById('group-size').addEventListener('change',renderManuscript);
   document.getElementById('copy-manuscript').addEventListener('click',async () => {
     if (!activeResult?.manuscript.length) return;
-    const raw = W.manuscriptText(activeResult.manuscript);
+    const raw = exportManuscript();
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(raw);
@@ -697,9 +760,9 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   document.getElementById('download-manuscript').addEventListener('click',() => {
     if (!activeResult?.manuscript.length) return;
     try {
-      const blob = new Blob([W.manuscriptText(activeResult.manuscript)],{type:'text/plain;charset=utf-8'});
+      const blob = new Blob([exportManuscript()],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.3.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.4.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }

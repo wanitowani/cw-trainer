@@ -4,4 +4,4 @@ CW Trainerはモールス符号の受信練習用です。国家試験の形式�
 
 対象はWindows 11のEdge・Chromeです。スマートフォン、他OS、公開Web版のCSP遮断と通信監視には未確認項目があります。オフライン版の設定保存はブラウザごとに持続性が異なるため、必要ならJSONで保存してください。
 
-Ver.0.1.3のライセンスはMITです。Copyright (c) 2026 wanitowani。全文はLICENSEを参照してください。実機受入には未確認項目があります。
+Ver.0.1.4のライセンスはMITです。Copyright (c) 2026 wanitowani。全文はLICENSEを参照してください。実機受入には未確認項目があります。

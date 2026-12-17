@@ -3,10 +3,11 @@
   const appId = 'international-cw-trainer';
   const storageKey = 'international-cw-trainer-v1';
   const defaults = Object.freeze({appId, version:1, mode:'reflex', order:'random', wpm:28, frequency:650,
-    volume:50, recall:1.5, reveal:1, rest:0.5, count:50, showCode:false,
+    volume:50, recall:1.5, reveal:1, rest:0.5, count:50, groupLength:1, showCode:false,
     presets:['A～J'], custom:''});
   const limits = {wpm:[5,40,1], frequency:[300,1200,1], volume:[0,100,1],
-    recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1]};
+    recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1],
+    groupLength:[1,5,1]};
   const maxJsonBytes = 64 * 1024;
   const maxCustomCharacters = 1024;
   const allowedKeys = Object.keys(defaults);
@@ -26,9 +27,11 @@
       if (typeof key !== 'string' || !allowedSet.has(key))
         throw new Error(`許可されていない設定項目: ${String(key)}`);
     for (const key of allowedKeys)
-      if (!Object.hasOwn(value,key)) throw new Error(`必須の設定項目がありません: ${key}`);
+      if (key !== 'groupLength' && !Object.hasOwn(value,key))
+        throw new Error(`必須の設定項目がありません: ${key}`);
     const data = {};
-    for (const key of allowedKeys) data[key] = value[key];
+    for (const key of allowedKeys)
+      data[key] = key === 'groupLength' && !Object.hasOwn(value,key) ? 1 : value[key];
     if (data.version !== 1) throw new Error('設定ファイルの版に対応していません。');
     if (!['reflex','learn'].includes(data.mode) || !['sequential','random','shuffle'].includes(data.order))
       throw new Error('モードまたは出題方式が不正です。');
@@ -39,6 +42,8 @@
           Math.abs(number / step - Math.round(number / step)) > 1e-7)
         throw new Error(`${key} の値が範囲外です。`);
     }
+    if (data.count * data.groupLength > 1000)
+      throw new Error('総文字数は1,000文字以内にしてください。');
     if (typeof data.showCode !== 'boolean' || !Array.isArray(data.presets) ||
         data.presets.length > maxPresets ||
         data.presets.some(p => typeof p !== 'string' || !Object.hasOwn(root.InternationalCW.presets,p)) ||
