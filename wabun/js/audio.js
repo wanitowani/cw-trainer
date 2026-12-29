@@ -5,10 +5,15 @@
     const unit = unitSeconds(wpm);
     const result = [];
     let cursor = 0;
-    for (let i=0; i<pattern.length; i++) {
-      const length = (pattern[i] === '-' ? 3 : 1) * unit;
-      result.push({start:cursor, end:cursor + length});
-      cursor += length + (i < pattern.length - 1 ? unit : 0);
+    const letters = Array.isArray(pattern) ? pattern : [pattern];
+    for (let letter=0; letter<letters.length; letter++) {
+      const marks = letters[letter];
+      for (let i=0; i<marks.length; i++) {
+        const length = (marks[i] === '-' ? 3 : 1) * unit;
+        result.push({start:cursor, end:cursor + length});
+        cursor += length + (i < marks.length - 1 ? unit : 0);
+      }
+      if (letter < letters.length - 1) cursor += 3 * unit;
     }
     return {events:result, duration:cursor};
   }
