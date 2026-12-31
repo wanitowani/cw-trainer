@@ -36,6 +36,8 @@ input[type="number"], input[type="text"], select { font: inherit; width: 100%; p
 label.checkbox, .preset { flex-direction: row; align-items: center; font-weight: normal; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 8px; }
 .symbol-selection { margin-top: 18px; border: 1px solid #8da1ab; border-radius: 5px; padding: 12px 16px; }
+.symbol-selection[hidden], #normal-selection[hidden] { display: none; }
+#similar-groups { margin-top: 12px; }
 .symbol-selection legend { font-weight: bold; }
 .symbol-selection .hint { margin-top: 0; }
 .symbol-actions { display: flex; flex-wrap: wrap; gap: 8px; }

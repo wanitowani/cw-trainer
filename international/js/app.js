@@ -2,6 +2,7 @@
   'use strict';
   const W = root.InternationalCW, form = document.getElementById('settings-form');
   const presetBox = document.getElementById('presets');
+  const similarBox = document.getElementById('similar-groups');
   const symbolBoxes = {confirmed:[], other:[]};
   const symbolGroupInputs = {confirmed:document.getElementById('group-confirmed'),
     other:document.getElementById('group-other')};
@@ -15,6 +16,12 @@
     const label = document.createElement('label'); label.className = 'preset';
     const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
     input.name = 'preset'; label.append(input, document.createTextNode(name)); presetBox.append(label);
+  }
+  for (const [name,characters] of Object.entries(W.settings.similarGroups)) {
+    const label = document.createElement('label'); label.className = 'preset';
+    const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
+    input.name = 'similarGroup';
+    label.append(input,document.createTextNode(`${name}（${characters}）`)); similarBox.append(label);
   }
   for (const [group,characters] of Object.entries(W.symbolGroups)) {
     const container = document.getElementById(`symbols-${group}`);
@@ -57,29 +64,43 @@
   document.getElementById('exam-symbols').addEventListener('click',() => setSymbols(true,false));
   document.getElementById('all-symbols').addEventListener('click',() => setSymbols(true,true));
   document.getElementById('clear-symbols').addEventListener('click',() => setSymbols(false,false));
+  document.getElementById('similar-all').addEventListener('click',() => {
+    for (const input of similarBox.querySelectorAll('input')) input.checked = true;
+    preview();
+  });
+  document.getElementById('similar-clear').addEventListener('click',() => {
+    for (const input of similarBox.querySelectorAll('input')) input.checked = false;
+    preview();
+  });
   function put(data) {
-    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom'])
+    for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom','selectionMode'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
     for (const input of [...symbolBoxes.confirmed,...symbolBoxes.other])
       input.checked = data.presets.includes('欧文記号') || data.presets.includes(input.value);
+    for (const input of similarBox.querySelectorAll('input'))
+      input.checked = data.similarGroups.includes(input.value);
     syncSymbolGroups();
     preview();
   }
   function read(overrides = {}) {
     const data = {appId:W.settings.appId,version:1};
-    for (const key of ['mode','order','custom']) data[key] = form.elements[key].value;
+    for (const key of ['mode','order','custom','selectionMode']) data[key] = form.elements[key].value;
     for (const key of ['wpm','frequency','volume','recall','reveal','rest','count','groupLength']) {
       if (form.elements[key].value.trim() === '') throw new Error(`${key} を入力してください。`);
       data[key] = Number(form.elements[key].value);
     }
     data.showCode = form.elements.showCode.checked;
     data.presets = selectedPresets();
+    data.similarGroups = [...similarBox.querySelectorAll('input:checked')].map(input => input.value);
     return W.settings.validate({...data,...overrides});
   }
   function preview() {
     syncSymbolGroups();
+    const similar = form.elements.selectionMode.value === 'similar';
+    document.getElementById('normal-selection').hidden = similar;
+    document.getElementById('similar-selection').hidden = !similar;
     const total = Number(form.elements.count.value) * Number(form.elements.groupLength.value);
     document.getElementById('total-characters').textContent = Number.isFinite(total) ?
       String(total) : '—';
@@ -94,7 +115,11 @@
       document.getElementById('ambiguity').textContent = '';
       return;
     }
-    const {chosen,unsupported} = W.selectCharacters(names,form.elements.custom.value);
+    const {chosen,unsupported} = W.settings.selectTrainingCharacters({
+      selectionMode:form.elements.selectionMode.value,
+      similarGroups:[...similarBox.querySelectorAll('input:checked')].map(input=>input.value),
+      presets:names,custom:form.elements.custom.value
+    });
     document.getElementById('selected-count').textContent = chosen.length;
     document.getElementById('selected-characters').textContent = chosen.join(' ' ) || '選択されていません';
     document.getElementById('unsupported').textContent = unsupported.length ? `未対応文字: ${unsupported.join(' ')}` : '';
@@ -178,9 +203,14 @@
   });
   async function startTraining(script = null, fixedGroupLength = null) {
     try {
-      const config = read(script ? {groupLength:fixedGroupLength,count:script.length} : {});
+      const fixedSelection = script && activeResult ? {
+        selectionMode:activeResult.config.selectionMode,
+        similarGroups:activeResult.config.similarGroups,
+        presets:activeResult.config.presets, custom:activeResult.config.custom
+      } : {};
+      const config = read(script ? {...fixedSelection,groupLength:fixedGroupLength,count:script.length} : {});
       message.textContent = '';
-      await trainer.start(config,W.selectCharacters(config.presets,config.custom).chosen,script);
+      await trainer.start(config,W.settings.selectTrainingCharacters(config).chosen,script);
     } catch (error) { report(error); }
   }
   document.getElementById('start').addEventListener('click',() => startTraining());
@@ -209,7 +239,7 @@
     try {
       const blob = new Blob([exportManuscript()],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.4.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.6.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }
