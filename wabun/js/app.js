@@ -2,6 +2,7 @@
   'use strict';
   const W = root.Wabun, form = document.getElementById('settings-form');
   const presetBox = document.getElementById('presets');
+  const voicedBox = document.getElementById('voiced-groups');
   const message = document.getElementById('message');
   const resultPanel = document.getElementById('result-panel');
   const resultMessage = document.getElementById('result-message');
@@ -11,11 +12,23 @@
     const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
     input.name = 'preset'; label.append(input, document.createTextNode(name)); presetBox.append(label);
   }
+  for (const [name,group] of Object.entries(W.settings.voicedGroups)) {
+    const label = document.createElement('label'); label.className = 'preset';
+    const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
+    input.name = 'voicedGroup'; label.append(input, document.createTextNode(`${name}：${group.voiced}`));
+    voicedBox.append(label);
+  }
+  function selectedVoicedGroups() {
+    return [...voicedBox.querySelectorAll('input:checked')].map(el => el.value);
+  }
   function put(data) {
     for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
+    form.elements.selectionMode.value = data.selectionMode;
+    form.elements.mixPlain.checked = data.mixPlain;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
+    for (const input of voicedBox.querySelectorAll('input')) input.checked = data.voicedGroups.includes(input.value);
     preview();
   }
   function read(overrides = {}) {
@@ -27,15 +40,18 @@
     }
     data.showCode = form.elements.showCode.checked;
     data.presets = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
+    data.selectionMode = form.elements.selectionMode.value;
+    data.voicedGroups = selectedVoicedGroups();
+    data.mixPlain = form.elements.mixPlain.checked;
     return W.settings.validate({...data,...overrides});
   }
   function preview() {
+    const focused = form.elements.selectionMode.value === 'voiced';
+    document.getElementById('normal-selection').hidden = focused;
+    document.getElementById('voiced-selection').hidden = !focused;
     const total = Number(form.elements.count.value) * Number(form.elements.groupLength.value);
     document.getElementById('total-characters').textContent = Number.isFinite(total) ?
       String(total) : '—';
-    document.getElementById('total-warning').textContent =
-      !Number.isInteger(total) || total < 1 || total > 1000 ?
-        '総文字数は1,000文字以内にしてください。' : '';
     const names = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
     try { W.settings.checkCustomLength(form.elements.custom.value); }
     catch (error) {
@@ -44,7 +60,15 @@
       document.getElementById('unsupported').textContent = error.message;
       return;
     }
-    const {chosen,unsupported} = W.selectCharacters(names,form.elements.custom.value);
+    const {chosen,unsupported} = W.settings.selectCharacters({
+      selectionMode:form.elements.selectionMode.value, voicedGroups:selectedVoicedGroups(),
+      mixPlain:form.elements.mixPlain.checked, presets:names, custom:form.elements.custom.value});
+    const maximum = total * (chosen.some(char => W.settings.transmissionUnits(char).length === 2) ? 2 : 1);
+    document.getElementById('total-units').textContent = Number.isFinite(maximum) ? String(maximum) : '—';
+    document.getElementById('total-warning').textContent =
+      !Number.isInteger(total) || total < 1 || total > 1000 ?
+        '総文字数は1,000文字以内にしてください。' : maximum > 1000 ?
+          '総送信符号数は1,000以内にしてください。' : '';
     document.getElementById('selected-count').textContent = chosen.length;
     document.getElementById('selected-characters').textContent = chosen.join(' ' ) || '選択されていません';
     document.getElementById('unsupported').textContent = unsupported.length ? `未対応文字: ${unsupported.join(' ')}` : '';
@@ -73,6 +97,8 @@
       '正常終了' : '途中停止（送信完了した文字群のみ）';
     document.getElementById('result-count').textContent =
       String(result.manuscript.length * config.groupLength);
+    document.getElementById('result-units').textContent = String(result.manuscript.reduce((sum,group) =>
+      sum + W.settings.transmissionUnits(group).length,0));
     document.getElementById('result-groups').textContent = String(result.manuscript.length);
     document.getElementById('result-group-length').textContent = String(config.groupLength);
     const grouped = config.groupLength > 1;
@@ -107,7 +133,8 @@
     answer.classList.toggle('placeholder',!visible);
     answer.classList.toggle('group-answer',Boolean(visible && Array.from(view.current).length > 1));
     document.getElementById('code').textContent = visible && trainer.config.showCode ?
-      Array.from(view.current).map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
+      W.settings.transmissionUnits(view.current)
+        .map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
     const locked = !['idle','finished'].includes(view.state);
     for (const element of form.querySelectorAll('input,select,button')) element.disabled = locked;
     document.getElementById('start').disabled = locked;
@@ -122,9 +149,12 @@
   form.addEventListener('input',preview);
   async function startTraining(script = null, fixedGroupLength = null) {
     try {
-      const config = read(script ? {groupLength:fixedGroupLength,count:script.length} : {});
+      const previous = activeResult?.config;
+      const config = read(script ? {groupLength:fixedGroupLength,count:script.length,
+        selectionMode:previous.selectionMode, voicedGroups:previous.voicedGroups,
+        mixPlain:previous.mixPlain, presets:previous.presets, custom:previous.custom} : {});
       message.textContent = '';
-      await trainer.start(config,W.selectCharacters(config.presets,config.custom).chosen,script);
+      await trainer.start(config,W.settings.selectCharacters(config).chosen,script);
     } catch (error) { report(error); }
   }
   document.getElementById('start').addEventListener('click',() => startTraining());
@@ -133,6 +163,11 @@
     if (activeResult?.manuscript.length)
       startTraining([...activeResult.manuscript],activeResult.config.groupLength);
   });
+  for (const [id,checked] of [['select-all-voiced',true],['clear-all-voiced',false]])
+    document.getElementById(id).addEventListener('click',() => {
+      for (const input of voicedBox.querySelectorAll('input')) input.checked = checked;
+      preview();
+    });
   document.getElementById('group-size').addEventListener('change',renderManuscript);
   document.getElementById('copy-manuscript').addEventListener('click',async () => {
     if (!activeResult?.manuscript.length) return;
@@ -153,7 +188,7 @@
     try {
       const blob = new Blob([exportManuscript()],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.5.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.7.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }

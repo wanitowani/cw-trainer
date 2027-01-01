@@ -17,7 +17,7 @@ button.primary { background: #135f78; color: white; border-color: #135f78; }
 button:disabled, .import-button:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible, .import-button:focus-within { outline: 3px solid #f0ad36; outline-offset: 2px; }
 .message { min-height: 1.5em; margin-bottom: 0; }
-.result-panel[hidden], #manual-copy-label[hidden] { display: none; }
+.result-panel[hidden], #manual-copy-label[hidden], #normal-selection[hidden], #voiced-selection[hidden] { display: none; }
 .result-outcome { font-weight: bold; }
 .result-meta { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 10px; margin: 16px 0; }
 .result-meta div { padding: 8px 10px; background: #eef4f6; }

@@ -47,7 +47,7 @@ button.primary { background: #135f78; color: white; border-color: #135f78; }
 button:disabled, .import-button:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible, .import-button:focus-within { outline: 3px solid #f0ad36; outline-offset: 2px; }
 .message { min-height: 1.5em; margin-bottom: 0; }
-.result-panel[hidden], #manual-copy-label[hidden] { display: none; }
+.result-panel[hidden], #manual-copy-label[hidden], #normal-selection[hidden], #voiced-selection[hidden] { display: none; }
 .result-outcome { font-weight: bold; }
 .result-meta { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 10px; margin: 16px 0; }
 .result-meta div { padding: 8px 10px; background: #eef4f6; }
@@ -99,6 +99,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       <p id="result-outcome" class="result-outcome"></p>
       <dl class="result-meta">
         <div><dt>出題文字数</dt><dd id="result-count"></dd></div>
+        <div><dt>送信符号数</dt><dd id="result-units"></dd></div>
         <div><dt>出題文字群数</dt><dd id="result-groups"></dd></div>
         <div><dt>1群の文字数</dt><dd id="result-group-length"></dd></div>
         <div><dt>符号速度</dt><dd id="result-wpm"></dd></div>
@@ -146,12 +147,21 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
           </select></label>
           <label class="checkbox"><input name="showCode" type="checkbox">符号表記を表示</label>
         </div>
-        <p class="hint">出題数は文字群の数です。総文字数：<strong id="total-characters">50</strong>文字（上限1,000文字）</p>
+        <p class="hint">出題数は文字群の数です。総表示文字数：<strong id="total-characters">50</strong>文字、最大送信符号数：<strong id="total-units">50</strong>（各上限1,000）</p>
         <p id="total-warning" class="error" role="status"></p>
         <h3>出題文字</h3>
-        <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
-        <div id="presets" class="presets"></div>
-        <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：アイウ123"></label>
+        <label>出題対象の設定<select name="selectionMode"><option value="normal">通常の和文訓練</option><option value="voiced">濁音・半濁音重点訓練</option></select></label>
+        <div id="normal-selection">
+          <p class="hint">複数選択できます。重複は除かれ、選択順に並びます。</p>
+          <div id="presets" class="presets"></div>
+          <label class="custom">カスタム文字（最大1,024文字）<input name="custom" type="text" autocomplete="off" maxlength="2048" placeholder="例：アイウ123"></label>
+        </div>
+        <div id="voiced-selection" hidden>
+          <p class="hint">基本文字と濁点・半濁点を続けて送信します。1文字が2送信符号になる場合があります。</p>
+          <div id="voiced-groups" class="presets"></div>
+          <div class="controls"><button id="select-all-voiced" type="button">全選択</button><button id="clear-all-voiced" type="button">全解除</button></div>
+          <label class="checkbox"><input name="mixPlain" type="checkbox">対応する清音も混ぜて出題する</label>
+        </div>
         <div class="selection"><strong>出題対象（<span id="selected-count">0</span>字）</strong><p id="selected-characters"></p><p id="unsupported" class="error"></p></div>
         <div class="save-controls">
           <button id="save" type="button">ブラウザに保存</button>
@@ -233,7 +243,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   'use strict';
   const defaults = Object.freeze({version:1, mode:'reflex', order:'random', wpm:28, frequency:650,
     volume:50, recall:1.5, reveal:1, rest:0.5, count:50, groupLength:1, showCode:false,
-    presets:['イロハニホ'], custom:''});
+    presets:['イロハニホ'], custom:'', selectionMode:'normal', voicedGroups:[], mixPlain:false});
   const limits = {wpm:[5,40,1], frequency:[300,1200,1], volume:[0,100,1],
     recall:[0,5,0.1], reveal:[0.2,5,0.1], rest:[0,3,0.1], count:[1,1000,1],
     groupLength:[1,5,1]};
@@ -242,6 +252,55 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   const allowedKeys = Object.keys(defaults);
   const allowedSet = new Set(allowedKeys);
   const maxPresets = Object.keys(root.Wabun.presets).length;
+  const voicedGroups = Object.freeze({
+    'ガ行':Object.freeze({voiced:'ガギグゲゴ',plain:'カキクケコ',mark:'゛'}),
+    'ザ行':Object.freeze({voiced:'ザジズゼゾ',plain:'サシスセソ',mark:'゛'}),
+    'ダ行':Object.freeze({voiced:'ダヂヅデド',plain:'タチツテト',mark:'゛'}),
+    'バ行':Object.freeze({voiced:'バビブベボ',plain:'ハヒフヘホ',mark:'゛'}),
+    'パ行':Object.freeze({voiced:'パピプペポ',plain:'ハヒフヘホ',mark:'゜'})
+  });
+  const components = Object.freeze(Object.fromEntries(Object.values(voicedGroups).flatMap(group =>
+    Array.from(group.voiced, (char,index) => [char,Object.freeze([group.plain[index],group.mark])]))));
+  function normalizeDisplay(text) {
+    return Array.from(text.normalize('NFC')).map(raw => {
+      if (/^[が-ぽ]$/.test(raw)) return String.fromCharCode(raw.charCodeAt(0) + 0x60);
+      return raw;
+    }).join('');
+  }
+  function transmissionUnits(text) {
+    return Array.from(normalizeDisplay(text)).flatMap(char => {
+      if (Object.hasOwn(components,char)) return components[char];
+      if (Object.hasOwn(root.Wabun.codes,char)) return [char];
+      throw new Error(`未対応文字: ${char}`);
+    });
+  }
+  function selectCharacters(data) {
+    if (data.selectionMode === 'voiced') {
+      const chosen=[], seen=new Set();
+      for (const name of data.voicedGroups) {
+        const group=voicedGroups[name];
+        if (!group) continue;
+        for (const char of group.voiced + (data.mixPlain ? group.plain : ''))
+          if (!seen.has(char)) { seen.add(char); chosen.push(char); }
+      }
+      return {chosen,unsupported:[]};
+    }
+    const names=data.presets || [], custom=data.custom || '';
+    const normalized=normalizeDisplay(names.map(name => root.Wabun.presets[name] || '').join('') + custom);
+    const chosen=[], unsupported=[], seen=new Set();
+    for (const raw of Array.from(normalized)) {
+      if (/\s/.test(raw)) continue;
+      const converted=root.Wabun.selectCharacters([],raw);
+      const char=Object.hasOwn(components,raw) ? raw : converted.chosen[0];
+      if (char) { if (!seen.has(char)) { seen.add(char); chosen.push(char); } }
+      else if (!unsupported.includes(raw)) unsupported.push(raw);
+    }
+    return {chosen,unsupported};
+  }
+  function maximumUnits(data, characters) {
+    const perCharacter=characters.some(char => Object.hasOwn(components,char)) ? 2 : 1;
+    return data.count * data.groupLength * perCharacter;
+  }
   function checkCustomLength(value) {
     if (typeof value !== 'string' || value.length > maxCustomCharacters * 2 ||
         Array.from(value).length > maxCustomCharacters)
@@ -254,11 +313,13 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       if (typeof key !== 'string' || !allowedSet.has(key))
         throw new Error(`許可されていない設定項目: ${String(key)}`);
     for (const key of allowedKeys)
-      if (key !== 'groupLength' && !Object.hasOwn(value,key))
+      if (!['groupLength','selectionMode','voicedGroups','mixPlain'].includes(key) && !Object.hasOwn(value,key))
         throw new Error(`必須の設定項目がありません: ${key}`);
     const data = {};
     for (const key of allowedKeys)
-      data[key] = key === 'groupLength' && !Object.hasOwn(value,key) ? 1 : value[key];
+      data[key] = !Object.hasOwn(value,key) ?
+        (key === 'groupLength' ? 1 : key === 'selectionMode' ? 'normal' :
+          key === 'voicedGroups' ? [] : key === 'mixPlain' ? false : undefined) : value[key];
     if (data.version !== 1) throw new Error('設定ファイルの版に対応していません。');
     if (!['reflex','learn'].includes(data.mode) || !['sequential','random','shuffle'].includes(data.order))
       throw new Error('モードまたは出題方式が不正です。');
@@ -271,16 +332,25 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     if (data.count * data.groupLength > 1000)
       throw new Error('総文字数は1,000文字以内にしてください。');
+    if (!['normal','voiced'].includes(data.selectionMode) ||
+        !Array.isArray(data.voicedGroups) || data.voicedGroups.length > 5 ||
+        data.voicedGroups.some(name => typeof name !== 'string' || !Object.hasOwn(voicedGroups,name)) ||
+        new Set(data.voicedGroups).size !== data.voicedGroups.length || typeof data.mixPlain !== 'boolean')
+      throw new Error('濁音・半濁音の選択設定が不正です。');
     if (typeof data.showCode !== 'boolean' || !Array.isArray(data.presets) ||
         data.presets.length > maxPresets ||
         data.presets.some(p => typeof p !== 'string' || !Object.hasOwn(root.Wabun.presets,p)) ||
         new Set(data.presets).size !== data.presets.length || typeof data.custom !== 'string')
       throw new Error('出題文字または表示設定が不正です。');
     checkCustomLength(data.custom);
-    const selection = root.Wabun.selectCharacters(data.presets,data.custom);
-    if (selection.unsupported.length) throw new Error(`未対応文字: ${selection.unsupported.join(' ')}`);
+    const normalSelection=selectCharacters({...data,selectionMode:'normal'});
+    if (normalSelection.unsupported.length) throw new Error(`未対応文字: ${normalSelection.unsupported.join(' ')}`);
+    const selection=selectCharacters(data);
     if (!selection.chosen.length) throw new Error('出題文字を1字以上選んでください。');
+    if (maximumUnits(data,selection.chosen)>1000)
+      throw new Error('総送信符号数は1,000以内にしてください。');
     data.presets = [...data.presets];
+    data.voicedGroups = [...data.voicedGroups];
     return data;
   }
   function parse(raw) {
@@ -294,15 +364,16 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   function load() {
     try {
       const raw = localStorage.getItem('wabun-cw-trainer-v1');
-      return raw ? parse(raw) : {...defaults, presets:[...defaults.presets]};
-    } catch (_) { return {...defaults, presets:[...defaults.presets]}; }
+      return raw ? parse(raw) : {...defaults, presets:[...defaults.presets],voicedGroups:[]};
+    } catch (_) { return {...defaults, presets:[...defaults.presets],voicedGroups:[]}; }
   }
   function save(data) {
     const checked = validate(data);
     try { localStorage.setItem('wabun-cw-trainer-v1',JSON.stringify(checked)); }
     catch (_) { throw new Error('ブラウザに保存できません。JSONで保存してください。'); }
   }
-  root.Wabun.settings = {defaults, limits, maxJsonBytes, maxCustomCharacters,
+  root.Wabun.settings = {defaults, limits, maxJsonBytes, maxCustomCharacters, voicedGroups,
+    normalizeDisplay, transmissionUnits, selectCharacters, maximumUnits,
     checkCustomLength, validate, parse, load, save};
 })(window);
 
@@ -433,18 +504,22 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       if (!Number.isInteger(groupLength) || groupLength < 1 || groupLength > 5 ||
           !Number.isInteger(config.count) || config.count < 1 || config.count * groupLength > 1000)
         throw new Error('総文字数は1,000文字以内にしてください。');
+      const units=root.Wabun.settings.transmissionUnits;
       if (fixedScript && (!fixedScript.length || fixedScript.length * groupLength > 1000 ||
           fixedScript.some(group => typeof group !== 'string' ||
-            Array.from(group).length !== groupLength ||
-            [...group].some(char => !root.Wabun.codes[char]))))
+            Array.from(root.Wabun.settings.normalizeDisplay(group)).length !== groupLength) ||
+          fixedScript.reduce((sum,group) => sum + units(group).length,0)>1000))
         throw new Error('再訓練できる出題原稿がありません。');
+      if (!fixedScript && root.Wabun.settings.maximumUnits({...config,groupLength},characters)>1000)
+        throw new Error('総送信符号数は1,000以内にしてください。');
       this.cancel();
       this.config = {...config, groupLength, count:fixedScript ? fixedScript.length : config.count,
         fixedManuscript:Boolean(fixedScript)};
       this.characters = [...characters]; this.completed = 0;
       this.current = null; this.shuffleBag = []; this.showAnswer = false;
       this.recorded = []; this.currentRecorded = false;
-      this.fixedScript = fixedScript ? [...fixedScript] : null; this.lastResult = null;
+      this.fixedScript = fixedScript ? fixedScript.map(group => root.Wabun.settings.normalizeDisplay(group)) : null;
+      this.lastResult = null;
       const generation = this.generation;
       this.state = 'preparing'; this.snapshot();
       try { await this.audio.prepare(); }
@@ -461,7 +536,8 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
         this.state = 'playing'; this.snapshot();
         if (this.config.mode === 'learn' && !(await this.wait(0.3,generation))) return;
         let result;
-        try { result = await this.audio.play([...this.current].map(char => root.Wabun.codes[char].pattern),
+        try { result = await this.audio.play(root.Wabun.settings.transmissionUnits(this.current)
+          .map(char => root.Wabun.codes[char].pattern),
           this.config.wpm,this.config.frequency,this.config.volume); }
         catch (_) { this.stop(); this.update({error:'音声の再生に失敗しました。'}); return; }
         if (result.cancelled || this.generation !== generation) return;
@@ -532,6 +608,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   'use strict';
   const W = root.Wabun, form = document.getElementById('settings-form');
   const presetBox = document.getElementById('presets');
+  const voicedBox = document.getElementById('voiced-groups');
   const message = document.getElementById('message');
   const resultPanel = document.getElementById('result-panel');
   const resultMessage = document.getElementById('result-message');
@@ -541,11 +618,23 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
     input.name = 'preset'; label.append(input, document.createTextNode(name)); presetBox.append(label);
   }
+  for (const [name,group] of Object.entries(W.settings.voicedGroups)) {
+    const label = document.createElement('label'); label.className = 'preset';
+    const input = document.createElement('input'); input.type = 'checkbox'; input.value = name;
+    input.name = 'voicedGroup'; label.append(input, document.createTextNode(`${name}：${group.voiced}`));
+    voicedBox.append(label);
+  }
+  function selectedVoicedGroups() {
+    return [...voicedBox.querySelectorAll('input:checked')].map(el => el.value);
+  }
   function put(data) {
     for (const key of ['mode','order','wpm','frequency','volume','recall','reveal','rest','count','groupLength','custom'])
       form.elements[key].value = data[key];
     form.elements.showCode.checked = data.showCode;
+    form.elements.selectionMode.value = data.selectionMode;
+    form.elements.mixPlain.checked = data.mixPlain;
     for (const input of presetBox.querySelectorAll('input')) input.checked = data.presets.includes(input.value);
+    for (const input of voicedBox.querySelectorAll('input')) input.checked = data.voicedGroups.includes(input.value);
     preview();
   }
   function read(overrides = {}) {
@@ -557,15 +646,18 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     }
     data.showCode = form.elements.showCode.checked;
     data.presets = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
+    data.selectionMode = form.elements.selectionMode.value;
+    data.voicedGroups = selectedVoicedGroups();
+    data.mixPlain = form.elements.mixPlain.checked;
     return W.settings.validate({...data,...overrides});
   }
   function preview() {
+    const focused = form.elements.selectionMode.value === 'voiced';
+    document.getElementById('normal-selection').hidden = focused;
+    document.getElementById('voiced-selection').hidden = !focused;
     const total = Number(form.elements.count.value) * Number(form.elements.groupLength.value);
     document.getElementById('total-characters').textContent = Number.isFinite(total) ?
       String(total) : '—';
-    document.getElementById('total-warning').textContent =
-      !Number.isInteger(total) || total < 1 || total > 1000 ?
-        '総文字数は1,000文字以内にしてください。' : '';
     const names = [...presetBox.querySelectorAll('input:checked')].map(el => el.value);
     try { W.settings.checkCustomLength(form.elements.custom.value); }
     catch (error) {
@@ -574,7 +666,15 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       document.getElementById('unsupported').textContent = error.message;
       return;
     }
-    const {chosen,unsupported} = W.selectCharacters(names,form.elements.custom.value);
+    const {chosen,unsupported} = W.settings.selectCharacters({
+      selectionMode:form.elements.selectionMode.value, voicedGroups:selectedVoicedGroups(),
+      mixPlain:form.elements.mixPlain.checked, presets:names, custom:form.elements.custom.value});
+    const maximum = total * (chosen.some(char => W.settings.transmissionUnits(char).length === 2) ? 2 : 1);
+    document.getElementById('total-units').textContent = Number.isFinite(maximum) ? String(maximum) : '—';
+    document.getElementById('total-warning').textContent =
+      !Number.isInteger(total) || total < 1 || total > 1000 ?
+        '総文字数は1,000文字以内にしてください。' : maximum > 1000 ?
+          '総送信符号数は1,000以内にしてください。' : '';
     document.getElementById('selected-count').textContent = chosen.length;
     document.getElementById('selected-characters').textContent = chosen.join(' ' ) || '選択されていません';
     document.getElementById('unsupported').textContent = unsupported.length ? `未対応文字: ${unsupported.join(' ')}` : '';
@@ -603,6 +703,8 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
       '正常終了' : '途中停止（送信完了した文字群のみ）';
     document.getElementById('result-count').textContent =
       String(result.manuscript.length * config.groupLength);
+    document.getElementById('result-units').textContent = String(result.manuscript.reduce((sum,group) =>
+      sum + W.settings.transmissionUnits(group).length,0));
     document.getElementById('result-groups').textContent = String(result.manuscript.length);
     document.getElementById('result-group-length').textContent = String(config.groupLength);
     const grouped = config.groupLength > 1;
@@ -637,7 +739,8 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     answer.classList.toggle('placeholder',!visible);
     answer.classList.toggle('group-answer',Boolean(visible && Array.from(view.current).length > 1));
     document.getElementById('code').textContent = visible && trainer.config.showCode ?
-      Array.from(view.current).map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
+      W.settings.transmissionUnits(view.current)
+        .map(char => W.codes[char].pattern.replaceAll('.', '・').replaceAll('-', '－')).join('　') : '';
     const locked = !['idle','finished'].includes(view.state);
     for (const element of form.querySelectorAll('input,select,button')) element.disabled = locked;
     document.getElementById('start').disabled = locked;
@@ -652,9 +755,12 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
   form.addEventListener('input',preview);
   async function startTraining(script = null, fixedGroupLength = null) {
     try {
-      const config = read(script ? {groupLength:fixedGroupLength,count:script.length} : {});
+      const previous = activeResult?.config;
+      const config = read(script ? {groupLength:fixedGroupLength,count:script.length,
+        selectionMode:previous.selectionMode, voicedGroups:previous.voicedGroups,
+        mixPlain:previous.mixPlain, presets:previous.presets, custom:previous.custom} : {});
       message.textContent = '';
-      await trainer.start(config,W.selectCharacters(config.presets,config.custom).chosen,script);
+      await trainer.start(config,W.settings.selectCharacters(config).chosen,script);
     } catch (error) { report(error); }
   }
   document.getElementById('start').addEventListener('click',() => startTraining());
@@ -663,6 +769,11 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     if (activeResult?.manuscript.length)
       startTraining([...activeResult.manuscript],activeResult.config.groupLength);
   });
+  for (const [id,checked] of [['select-all-voiced',true],['clear-all-voiced',false]])
+    document.getElementById(id).addEventListener('click',() => {
+      for (const input of voicedBox.querySelectorAll('input')) input.checked = checked;
+      preview();
+    });
   document.getElementById('group-size').addEventListener('change',renderManuscript);
   document.getElementById('copy-manuscript').addEventListener('click',async () => {
     if (!activeResult?.manuscript.length) return;
@@ -683,7 +794,7 @@ label.checkbox, .preset { flex-direction: row; align-items: center; font-weight:
     try {
       const blob = new Blob([exportManuscript()],{type:'text/plain;charset=utf-8'});
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = 'cw-manuscript-v0.1.5.txt'; link.click();
+      link.href = url; link.download = 'cw-manuscript-v0.1.7.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
       resultMessage.textContent = 'TXTの保存を開始しました。';
     } catch (_) { resultMessage.textContent = 'TXTを保存できませんでした。'; }

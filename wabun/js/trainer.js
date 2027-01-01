@@ -51,18 +51,22 @@
       if (!Number.isInteger(groupLength) || groupLength < 1 || groupLength > 5 ||
           !Number.isInteger(config.count) || config.count < 1 || config.count * groupLength > 1000)
         throw new Error('総文字数は1,000文字以内にしてください。');
+      const units=root.Wabun.settings.transmissionUnits;
       if (fixedScript && (!fixedScript.length || fixedScript.length * groupLength > 1000 ||
           fixedScript.some(group => typeof group !== 'string' ||
-            Array.from(group).length !== groupLength ||
-            [...group].some(char => !root.Wabun.codes[char]))))
+            Array.from(root.Wabun.settings.normalizeDisplay(group)).length !== groupLength) ||
+          fixedScript.reduce((sum,group) => sum + units(group).length,0)>1000))
         throw new Error('再訓練できる出題原稿がありません。');
+      if (!fixedScript && root.Wabun.settings.maximumUnits({...config,groupLength},characters)>1000)
+        throw new Error('総送信符号数は1,000以内にしてください。');
       this.cancel();
       this.config = {...config, groupLength, count:fixedScript ? fixedScript.length : config.count,
         fixedManuscript:Boolean(fixedScript)};
       this.characters = [...characters]; this.completed = 0;
       this.current = null; this.shuffleBag = []; this.showAnswer = false;
       this.recorded = []; this.currentRecorded = false;
-      this.fixedScript = fixedScript ? [...fixedScript] : null; this.lastResult = null;
+      this.fixedScript = fixedScript ? fixedScript.map(group => root.Wabun.settings.normalizeDisplay(group)) : null;
+      this.lastResult = null;
       const generation = this.generation;
       this.state = 'preparing'; this.snapshot();
       try { await this.audio.prepare(); }
@@ -79,7 +83,8 @@
         this.state = 'playing'; this.snapshot();
         if (this.config.mode === 'learn' && !(await this.wait(0.3,generation))) return;
         let result;
-        try { result = await this.audio.play([...this.current].map(char => root.Wabun.codes[char].pattern),
+        try { result = await this.audio.play(root.Wabun.settings.transmissionUnits(this.current)
+          .map(char => root.Wabun.codes[char].pattern),
           this.config.wpm,this.config.frequency,this.config.volume); }
         catch (_) { this.stop(); this.update({error:'音声の再生に失敗しました。'}); return; }
         if (result.cancelled || this.generation !== generation) return;

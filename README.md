@@ -1,4 +1,4 @@
-# CW Trainer Ver.0.1.6 公開用サイト
+# CW Trainer Ver.0.1.7 公開用サイト
 
 公開者：wanitowani。和文・欧文CW受信訓練アプリです。このフォルダーはGitHub Pages用の公開成果物です。実機受入には未確認項目があります。
 
